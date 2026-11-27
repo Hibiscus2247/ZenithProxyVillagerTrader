@@ -74,6 +74,8 @@ public class VillagerTrader extends Module {
     private int outputBuyCount = 0;
     private int input1SellCount = 0;
     private int input2SellCount = 0;
+    // set when a restock chest could not supply enough, cleared when the next trade starts
+    private boolean restockExhausted = false;
     private long tradeStartTime = System.nanoTime();
 
     @Override
@@ -115,6 +117,7 @@ public class VillagerTrader extends Module {
         outputBuyCount = 0;
         input1SellCount = 0;
         input2SellCount = 0;
+        restockExhausted = false;
         tradeStartTime = System.nanoTime();
     }
 
@@ -213,9 +216,10 @@ public class VillagerTrader extends Module {
                 if (restockWithdrawFuture.isCompleted()) {
                     var trade = tradeIterator.current();
                     var input1 = ItemRegistry.REGISTRY.get(trade.inputItem1);
-                    int input1Count = countItem(input1.id());
-                    if (trade.inputItem1RestockCountThreshold > input1Count) {
+                    if (trade.inputItem1RestockCountThreshold > countRestocked(input1.id())) {
                         error("Failed restocking sufficient {} for trade: {}", input1.name(), trade.outputItem);
+                        skipTrade(trade);
+                        return;
                     }
                     if (trade.has2InputTrade()) {
                         setState(State.RESTOCK_INPUT_2_GO_TO_CHEST);
@@ -266,9 +270,10 @@ public class VillagerTrader extends Module {
                 if (restockWithdrawFuture.isCompleted()) {
                     var trade = tradeIterator.current();
                     var input2 = ItemRegistry.REGISTRY.get(trade.inputItem2);
-                    int input2Count = countItem(input2.id());
-                    if (trade.inputItem2RestockCountThreshold > input2Count) {
+                    if (trade.inputItem2RestockCountThreshold > countRestocked(input2.id())) {
                         error("Failed restocking sufficient {} for trade: {}", input2.name(), trade.outputItem);
+                        skipTrade(trade);
+                        return;
                     }
                     setState(State.CRAFT_EMERALD_BLOCKS);
                 }
@@ -513,11 +518,11 @@ public class VillagerTrader extends Module {
                     if (buyItemCount > 0) {
                         if (waitForInteractTimer.tick(PLUGIN_CONFIG.waitForInteractTimeoutTicks)) {
                             warn("Unable to fully deposit buy items, trying to continue anyway");
-                            setState(State.EVAL_RESTOCK);
+                            setState(restockExhausted ? State.READY_NEXT_TRADE : State.EVAL_RESTOCK);
                         }
                         return;
                     }
-                    setState(State.EVAL_RESTOCK);
+                    setState(restockExhausted ? State.READY_NEXT_TRADE : State.EVAL_RESTOCK);
                 }
             }
             case READY_NEXT_TRADE -> {
@@ -795,6 +800,26 @@ public class VillagerTrader extends Module {
             }
         }
         return count;
+    }
+
+    // emerald blocks are crafted into emeralds after restocking, so they count towards an emerald restock
+    private int countRestocked(int id) {
+        int count = countItem(id);
+        if (id == ItemRegistry.EMERALD.id()) {
+            count += 9 * countItem(ItemRegistry.EMERALD_BLOCK.id());
+        }
+        return count;
+    }
+
+    // give up on the current trade until it comes round again, storing any bought items first
+    private void skipTrade(VillagerTraderConfig.Trade trade) {
+        restockExhausted = true;
+        info("Skipping trade {} until next loop", getTradeId(trade));
+        if (countItem(trade.getOutputItem().id()) > 0) {
+            setState(State.STORE_GO_TO_CHEST);
+        } else {
+            setState(State.READY_NEXT_TRADE);
+        }
     }
 
     private int countInvEmptySlots() {
