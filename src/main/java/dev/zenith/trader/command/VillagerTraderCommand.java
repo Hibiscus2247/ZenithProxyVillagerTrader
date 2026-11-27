@@ -54,7 +54,8 @@ public class VillagerTraderCommand extends Command {
                 "list",
                 "set help",
                 "waitForInteractTimeout <ticks>",
-                "logTradeStatusToDiscord on/off"
+                "logTradeStatusToDiscord on/off",
+                "minVillagerY <y>"
             )
             .build();
     }
@@ -604,6 +605,11 @@ public class VillagerTraderCommand extends Command {
                 c.getSource().getEmbed()
                     .title("Wait For Interact Timeout Set");
             })))
+            .then(literal("minVillagerY").then(argument("y", integer(-64, 320)).executes(c -> {
+                PLUGIN_CONFIG.minVillagerY = getInteger(c, "y");
+                c.getSource().getEmbed()
+                    .title("Min Villager Y Set");
+            })))
             .then(literal("logTradeStatusToDiscord").then(argument("toggle", toggle()).executes(c -> {
                 PLUGIN_CONFIG.logTradeStatusToDiscord = getToggle(c, "toggle");
                 c.getSource().getEmbed()
@@ -617,7 +623,8 @@ public class VillagerTraderCommand extends Command {
             ctx.getEmbed()
                 .addField("Villager Trader", toggleStr(PLUGIN_CONFIG.enabled))
                 .addField("Wait For Interact Timeout", PLUGIN_CONFIG.waitForInteractTimeoutTicks + " ticks")
-                .addField("Log Trade Status To Discord", PLUGIN_CONFIG.logTradeStatusToDiscord);
+                .addField("Log Trade Status To Discord", PLUGIN_CONFIG.logTradeStatusToDiscord)
+                .addField("Min Villager Y", PLUGIN_CONFIG.minVillagerY);
         }
         ctx.getEmbed()
             .primaryColor();

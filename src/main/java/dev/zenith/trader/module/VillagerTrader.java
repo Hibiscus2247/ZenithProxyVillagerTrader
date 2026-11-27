@@ -771,6 +771,7 @@ public class VillagerTrader extends Module {
             .filter(e -> e.getEntityType() == EntityType.VILLAGER)
             .filter(e -> !interactedVillagersCache.asMap().containsKey(e.getUuid()))
             .map(e -> (EntityLiving) e)
+            .filter(e -> e.getY() >= PLUGIN_CONFIG.minVillagerY)
             .filter(e -> trade.villagerProfession == getVillagerProfession(e))
             .min(Comparator.comparingDouble(e -> e.distanceSqTo(CACHE.getPlayerCache().getThePlayer())));
     }

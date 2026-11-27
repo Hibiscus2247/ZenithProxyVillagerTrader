@@ -14,6 +14,8 @@ public class VillagerTraderConfig {
     public boolean enabled = false;
     public long waitForInteractTimeoutTicks = 20L;
     public boolean logTradeStatusToDiscord = false;
+    // villagers below this Y level are ignored. -64 = effectively off in the overworld
+    public int minVillagerY = -64;
 
     public LinkedHashMap<String, Trade> trades = new LinkedHashMap<>();
 
