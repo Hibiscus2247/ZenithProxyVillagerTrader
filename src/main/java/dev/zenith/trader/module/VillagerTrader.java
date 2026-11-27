@@ -76,6 +76,8 @@ public class VillagerTrader extends Module {
     private int input2SellCount = 0;
     // set when a restock chest could not supply enough, cleared when the next trade starts
     private boolean restockExhausted = false;
+    private int restockOpenAttempts = 0;
+    private static final int MAX_RESTOCK_OPEN_ATTEMPTS = 3;
     private long tradeStartTime = System.nanoTime();
 
     @Override
@@ -118,6 +120,7 @@ public class VillagerTrader extends Module {
         input1SellCount = 0;
         input2SellCount = 0;
         restockExhausted = false;
+        restockOpenAttempts = 0;
         tradeStartTime = System.nanoTime();
     }
 
@@ -203,11 +206,17 @@ public class VillagerTrader extends Module {
                             .priority(getPriority())
                             .build();
                         restockWithdrawFuture = INVENTORY.submit(request);
+                        restockOpenAttempts = 0;
                         setState(State.RESTOCK_INPUT_1_AWAIT_WITHDRAW);
                     } else {
                         if (waitForInteractTimer.tick(PLUGIN_CONFIG.waitForInteractTimeoutTicks)) {
                             error("Timed out waiting for input 1 container to open");
-                            setState(State.RESTOCK_INPUT_1_AWAIT_WITHDRAW);
+                            if (++restockOpenAttempts < MAX_RESTOCK_OPEN_ATTEMPTS) {
+                                setState(State.RESTOCK_INPUT_1_GO_TO_CHEST);
+                            } else {
+                                restockOpenAttempts = 0;
+                                setState(State.RESTOCK_INPUT_1_AWAIT_WITHDRAW);
+                            }
                         }
                     }
                 }
@@ -257,11 +266,17 @@ public class VillagerTrader extends Module {
                             .priority(getPriority())
                             .build();
                         restockWithdrawFuture = INVENTORY.submit(request);
+                        restockOpenAttempts = 0;
                         setState(State.RESTOCK_INPUT_2_AWAIT_WITHDRAW);
                     } else {
                         if (waitForInteractTimer.tick(PLUGIN_CONFIG.waitForInteractTimeoutTicks)) {
                             error("Timed out waiting for input 2 container to open");
-                            setState(State.RESTOCK_INPUT_2_AWAIT_WITHDRAW);
+                            if (++restockOpenAttempts < MAX_RESTOCK_OPEN_ATTEMPTS) {
+                                setState(State.RESTOCK_INPUT_2_GO_TO_CHEST);
+                            } else {
+                                restockOpenAttempts = 0;
+                                setState(State.RESTOCK_INPUT_2_AWAIT_WITHDRAW);
+                            }
                         }
                     }
                 }
@@ -322,7 +337,7 @@ public class VillagerTrader extends Module {
                         warn("No villagers found to trade with");
                         setState(State.READY_NEXT_TRADE);
                     } else {
-                        if (countItem(trade.getOutputItem().id()) > 0) {
+                        if (outputBuyCount > 0 && countItem(trade.getOutputItem().id()) > 0) {
                             setState(State.STORE_GO_TO_CHEST);
                         } else {
                             setState(State.READY_NEXT_TRADE);
@@ -491,6 +506,7 @@ public class VillagerTrader extends Module {
                     var openContainer = CACHE.getPlayerCache().getInventoryCache().getOpenContainer();
                     if (openContainer.getContainerId() == 0) {
                         if (waitForInteractTimer.tick(PLUGIN_CONFIG.waitForInteractTimeoutTicks)) {
+                            warn("Output chest did not open, retrying");
                             setState(State.STORE_GO_TO_CHEST);
                         }
                         return;
@@ -811,11 +827,11 @@ public class VillagerTrader extends Module {
         return count;
     }
 
-    // give up on the current trade until it comes round again, storing any bought items first
+    // give up on the current trade until it comes round again, storing items it bought first
     private void skipTrade(VillagerTraderConfig.Trade trade) {
         restockExhausted = true;
         info("Skipping trade {} until next loop", getTradeId(trade));
-        if (countItem(trade.getOutputItem().id()) > 0) {
+        if (outputBuyCount > 0 && countItem(trade.getOutputItem().id()) > 0) {
             setState(State.STORE_GO_TO_CHEST);
         } else {
             setState(State.READY_NEXT_TRADE);
