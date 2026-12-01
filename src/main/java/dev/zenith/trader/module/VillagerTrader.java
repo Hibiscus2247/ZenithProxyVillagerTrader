@@ -178,6 +178,7 @@ public class VillagerTrader extends Module {
                 setState(State.CRAFT_EMERALD_BLOCKS);
             }
             case RESTOCK_INPUT_1_GO_TO_CHEST -> {
+                if (!readyHandForChest()) return;
                 var trade = tradeIterator.current();
                 restockPathingFuture = BARITONE.rightClickBlock(trade.inputItem1Chest.x(), trade.inputItem1Chest.y(), trade.inputItem1Chest.z());
                 restockPathingFuture.addExecutedListener(f -> waitForInteractTimer.reset());
@@ -238,6 +239,7 @@ public class VillagerTrader extends Module {
                 }
             }
             case RESTOCK_INPUT_2_GO_TO_CHEST -> {
+                if (!readyHandForChest()) return;
                 var trade = tradeIterator.current();
                 restockPathingFuture = BARITONE.rightClickBlock(trade.inputItem2Chest.x(), trade.inputItem2Chest.y(), trade.inputItem2Chest.z());
                 restockPathingFuture.addExecutedListener(f -> waitForInteractTimer.reset());
@@ -337,7 +339,7 @@ public class VillagerTrader extends Module {
                         warn("No villagers found to trade with");
                         setState(State.READY_NEXT_TRADE);
                     } else {
-                        if (outputBuyCount > 0 && countItem(trade.getOutputItem().id()) > 0) {
+                        if (countItem(trade.getOutputItem().id()) > trade.outputItemStoreCountThreshold) {
                             setState(State.STORE_GO_TO_CHEST);
                         } else {
                             setState(State.READY_NEXT_TRADE);
@@ -494,6 +496,7 @@ public class VillagerTrader extends Module {
                 }
             }
             case STORE_GO_TO_CHEST -> {
+                if (!readyHandForChest()) return;
                 var trade = tradeIterator.current();
                 var storeChest = trade.outputChest;
                 storePathingFuture = BARITONE.rightClickBlock(storeChest.x(), storeChest.y(), storeChest.z());
@@ -556,6 +559,7 @@ public class VillagerTrader extends Module {
                 }
             }
             case POST_TRADE_INPUT_1_GO_TO -> {
+                if (!readyHandForChest()) return;
                 var trade = tradeIterator.current();
                 postTradePathingFuture = BARITONE.rightClickBlock(trade.inputItem1Chest.x(), trade.inputItem1Chest.y(), trade.inputItem1Chest.z());
                 postTradePathingFuture.addExecutedListener(f -> waitForInteractTimer.reset());
@@ -607,6 +611,7 @@ public class VillagerTrader extends Module {
                 }
             }
             case POST_TRADE_INPUT_2_GO_TO -> {
+                if (!readyHandForChest()) return;
                 var trade = tradeIterator.current();
                 postTradePathingFuture = BARITONE.rightClickBlock(trade.inputItem2Chest.x(), trade.inputItem2Chest.y(), trade.inputItem2Chest.z());
                 postTradePathingFuture.addExecutedListener(f -> waitForInteractTimer.reset());
@@ -654,6 +659,7 @@ public class VillagerTrader extends Module {
                 }
             }
             case POST_TRADE_OVERFLOW_GO_TO -> {
+                if (!readyHandForChest()) return;
                 var trade = tradeIterator.current();
                 postTradePathingFuture = BARITONE.rightClickBlock(trade.overflowChestPos.x(), trade.overflowChestPos.y(), trade.overflowChestPos.z());
                 postTradePathingFuture.addExecutedListener(f -> waitForInteractTimer.reset());
@@ -827,15 +833,39 @@ public class VillagerTrader extends Module {
         return count;
     }
 
-    // give up on the current trade until it comes round again, storing items it bought first
+    // give up on the current trade until it comes round again, storing output first if over the threshold
     private void skipTrade(VillagerTraderConfig.Trade trade) {
         restockExhausted = true;
         info("Skipping trade {} until next loop", getTradeId(trade));
-        if (outputBuyCount > 0 && countItem(trade.getOutputItem().id()) > 0) {
+        if (countItem(trade.getOutputItem().id()) > trade.outputItemStoreCountThreshold) {
             setState(State.STORE_GO_TO_CHEST);
         } else {
             setState(State.READY_NEXT_TRADE);
         }
+    }
+
+    // a block in the main hand can end up placed on top of the chest being clicked,
+    // so switch to an empty hotbar slot (or emeralds) first. returns false while the switch is pending
+    private boolean readyHandForChest() {
+        var inv = CACHE.getPlayerCache().getPlayerInventory();
+        int held = CACHE.getPlayerCache().getHeldItemSlot();
+        if (isSafeToHold(inv.get(36 + held))) return true;
+        for (int i = 0; i < 9; i++) {
+            if (isSafeToHold(inv.get(36 + i))) {
+                INVENTORY.submit(InventoryActionRequest.builder()
+                    .owner(this)
+                    .actions(new SetHeldItem(i))
+                    .priority(getPriority())
+                    .build());
+                return false;
+            }
+        }
+        warn("No empty or emerald hotbar slot, clicking chest while holding an item");
+        return true;
+    }
+
+    private boolean isSafeToHold(ItemStack item) {
+        return item == Container.EMPTY_STACK || item.getId() == ItemRegistry.EMERALD.id();
     }
 
     private int countInvEmptySlots() {
